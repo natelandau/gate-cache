@@ -149,6 +149,11 @@ stats_enabled = {"true" if enabled else "false"}
 # Run about 1 in N runs that would skip, to check that the skip is still right. 0 turns this off.
 # spot_check_one_run_in = {DEFAULT_ONE_RUN_IN}
 
+# Tool names for the dashboard's Tool breakdown. Each key is the start of a command, such as
+# a task runner recipe, and each value is the tool that command runs.
+# [tools]
+# "just test" = "pytest"
+
 # Settings for one project. A table wins over the settings above for each repository
 # that its pattern matches. A pattern that starts with / or ~ matches the folder of the
 # repository. Any other pattern matches its remote, such as github.com/owner/repo.

@@ -43,6 +43,11 @@ stats_enabled = true
 # Run about 1 in N runs that would skip, to check that the skip is still right. 0 turns this off.
 # spot_check_one_run_in = 50
 
+# Tool names for the dashboard's Tool breakdown. Each key is the start of a command, such as
+# a task runner recipe, and each value is the tool that command runs.
+# [tools]
+# "just test" = "pytest"
+
 # Settings for one project. A table wins over the settings above for each repository
 # that its pattern matches. A pattern that starts with / or ~ matches the folder of the
 # repository. Any other pattern matches its remote, such as github.com/owner/repo.
@@ -105,6 +110,18 @@ The `wait_timeout` and `wait_on_failure` keys set the wait for every run, or for
 - Set `wait_on_failure = "report"` if your slow gates seldom fail by chance. A waiting run then reports a failure at once, instead of running the gate again.
 
 Read [Coding agents](../guides/coding-agents.md#several-agents-at-the-same-time).
+
+### Tools in the dashboard
+
+The **Tool** breakdown of the dashboard finds the tool from the command of each run. A command that starts a task runner or a script, such as `just test`, shows under the name of that runner. The `[tools]` table gives the tool for these commands:
+
+```toml
+[tools]
+"just test" = "pytest"
+"npm --prefix frontend run test" = "vitest"
+```
+
+Each key is the start of a command, and each value is the tool name that the dashboard shows. A key matches whole words, so `"just test"` matches `just test --verbose` but not `just testall`. If more than one key matches, the longest key wins. The table applies to all repositories, and a change applies to all runs when you reload the dashboard.
 
 ## Where gate-cache writes files
 
