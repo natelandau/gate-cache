@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.13.0 (2026-11-29)
+
+### Feat
+
+- **dashboard**: group runs by tool (#44)
+- **agent**: recommend leaving fast commands unwrapped (#43)
+- **dashboard**: draw headline sparklines as smooth curves
+
 ## v0.12.0 (2026-11-19)
 
 ### Feat
