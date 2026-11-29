@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from gate_cache.stats.archive import RETENTION_DAYS, tests_since
 from gate_cache.stats.recorder import Outcome
+from gate_cache.stats.tools import TOOL_FUNCTION, register_tool_function
 
 if TYPE_CHECKING:
     import sqlite3
@@ -1185,6 +1186,11 @@ TRIGGER_LABELS = {
     "other": "Other",
 }
 _MACHINE_PREFIX = 8
+# The command a run used; runs from versions that did not record it fall back to the name,
+# which is the command unless `--name` was given.
+_COMMAND = f"COALESCE({_raw_text('command')}, name)"
+# How many of a tool row's commands its hover text lists.
+_TOOL_TITLE_COMMANDS = 5
 
 
 @dataclass(frozen=True)
@@ -1257,6 +1263,33 @@ def _machine_labels(groups: list[_Group], _names: _RepoNames) -> list[_Label]:
     return out
 
 
+def _tool_labels(groups: list[_Group], _names: _RepoNames) -> list[_Label]:
+    missing = _Label(
+        "No command recorded", title="Runs whose recorded command is blank", missing=True
+    )
+    return [missing if g[0] is None else _Label(g[0]) for g, _ in groups]
+
+
+def _tool_titles(conn: sqlite3.Connection, where: str, params: list[Any]) -> dict[str | None, str]:
+    """Return each tool's hover text: its busiest commands, so a user can copy one into `[tools]`."""
+    by_tool: dict[str | None, list[str]] = defaultdict(list)
+    rows = conn.execute(
+        f"SELECT {TOOL_FUNCTION}({_COMMAND}), {_COMMAND} FROM events{where}"  # noqa: S608
+        " GROUP BY 2 ORDER BY COUNT(*) DESC, 2",
+        params,
+    )
+    for tool, command in rows:
+        if tool is not None:
+            by_tool[tool].append(command)
+    titles: dict[str | None, str] = {}
+    for tool, commands in by_tool.items():
+        lines = commands[:_TOOL_TITLE_COMMANDS]
+        if (more := len(commands) - len(lines)) > 0:
+            lines.append(f"and {more} more")
+        titles[tool] = "\n".join(lines)
+    return titles
+
+
 @dataclass(frozen=True)
 class _Grouping:
     """How the breakdown groups and names runs for one dimension.
@@ -1267,12 +1300,17 @@ class _Grouping:
         in_repo: Whether `columns[0]` is the repo. Rows keyed by more than the repo add
             the repo name to their label when they come from several repos.
         extra: SQL whose value from each group's newest run reaches `labels`.
+        prepare: Sets up the connection before a query uses `columns`, such as adding a
+            SQL function they call.
+        titles: Returns hover text by the first key value, replacing the label's title.
     """
 
     columns: tuple[str, ...]
     labels: Callable[[list[_Group], _RepoNames], list[_Label]]
     in_repo: bool = False
     extra: str | None = None
+    prepare: Callable[[sqlite3.Connection], None] | None = None
+    titles: Callable[[sqlite3.Connection, str, list[Any]], dict[str | None, str]] | None = None
 
 
 # One entry here adds a grouping; the dashboard lists its choices in frontend/src/lib/dimensions.ts.
@@ -1285,6 +1323,12 @@ _GROUPINGS: dict[str, _Grouping] = {
     ),
     "branch": _Grouping(("repo", _raw_text("branch")), _branch_labels, in_repo=True),
     "machine": _Grouping((_raw_text("machine"),), _machine_labels, extra=_raw_text("host")),
+    "tool": _Grouping(
+        (f"{TOOL_FUNCTION}({_COMMAND})",),
+        _tool_labels,
+        prepare=register_tool_function,
+        titles=_tool_titles,
+    ),
 }
 DIMENSIONS: tuple[str, ...] = tuple(_GROUPINGS)
 
@@ -1351,6 +1395,9 @@ def _breakdown_rows(
     grouping = _grouping(by)
     width = len(grouping.columns)
     names = all_repo_names(conn) if names is None else names
+    if grouping.prepare is not None:
+        grouping.prepare(conn)
+    titles = grouping.titles(conn, where, params) if grouping.titles is not None else {}
     # With exactly one MAX aggregate, SQLite takes the bare `extra` value from that newest row.
     rows = conn.execute(
         "SELECT " + ", ".join(grouping.columns) + ","  # noqa: S608
@@ -1378,7 +1425,7 @@ def _breakdown_rows(
             {
                 "key": json.dumps(list(group)),
                 "label": f"{label.label} · {names[repo]}" if with_repo else label.label,
-                "title": label.title,
+                "title": titles.get(group[0]) or label.title,
                 "missing": label.missing,
                 "repo": repo,
                 "name": label.gate,
@@ -1487,6 +1534,8 @@ def activity(  # noqa: PLR0913
         where = _and(where, _in("reason", reasons))
         params = [*params, *reasons]
     if group is not None:
+        if (prepare := _grouping(group[0]).prepare) is not None:
+            prepare(conn)
         condition, values = group_filter(by=group[0], key=group[1])
         where = _and(where, condition)
         params = [*params, *values]
@@ -1887,7 +1936,7 @@ def gate_latest_command(
     where, params = _where(filters)
     rows = conn.execute(
         "SELECT repo, gate, command, paths FROM ("  # noqa: S608
-        "SELECT repo, gate, COALESCE(" + _raw_text("command") + ", name) AS command, paths,"
+        f"SELECT repo, gate, {_COMMAND} AS command, paths,"
         " ROW_NUMBER() OVER (PARTITION BY repo, gate ORDER BY ts DESC, id DESC) AS rn"
         " FROM events" + where + ") WHERE rn = 1",
         params,
@@ -1905,9 +1954,8 @@ def gate_command(
         when the repo never recorded the gate.
     """
     where, params = _where(Filters(), gate=name, exact_repo=(repo,))
-    command = _raw_text("command")
     row = conn.execute(
-        f"SELECT COALESCE({command}, name), paths FROM events{where}"  # noqa: S608
+        f"SELECT {_COMMAND}, paths FROM events{where}"  # noqa: S608
         " ORDER BY ts DESC, id DESC LIMIT 1",
         params,
     ).fetchone()

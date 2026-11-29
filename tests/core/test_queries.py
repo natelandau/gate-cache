@@ -4,6 +4,7 @@ import json
 import sqlite3
 import statistics
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, get_args
 from zoneinfo import ZoneInfo
 
@@ -34,7 +35,7 @@ from gate_cache.stats.queries import (
     triage,
 )
 from gate_cache.stats.window import Bucket
-from tests.conftest import BASE, DAY, REPO_A, REPO_B, insert, insert_results
+from tests.conftest import BASE, DAY, REPO_A, REPO_B, insert, insert_results, write_config
 
 
 def flaky(
@@ -1089,7 +1090,7 @@ def test_breakdown_machine_labels_by_latest_host(empty_conn: sqlite3.Connection)
 def test_breakdown_rejects_unknown_dimension(conn: sqlite3.Connection) -> None:
     """An unknown dimension is a ValueError naming the choices."""
     with pytest.raises(ValueError, match="expected one of repo, gate"):
-        queries.breakdown(conn, Filters(), by="tool")
+        queries.breakdown(conn, Filters(), by="nope")
 
 
 def test_activity_group_lists_one_breakdown_row(empty_conn: sqlite3.Connection) -> None:
@@ -1102,6 +1103,45 @@ def test_activity_group_lists_one_breakdown_row(empty_conn: sqlite3.Connection) 
         events = activity(empty_conn, Filters(), group=("branch", row["key"]))["events"]
         assert len(events) == row["runs"]
         assert {e["repo"] for e in events} == {row["repo"]}
+
+
+def test_breakdown_tool_groups_by_command(empty_conn: sqlite3.Connection) -> None:
+    """Tool rows group runs by the tool their command runs and list each row's commands."""
+    insert_raw(empty_conn, BASE + 1, raw={"command": "uv run pytest tests"})
+    insert_raw(empty_conn, BASE + 2, raw={"command": "uv run pytest tests"})
+    insert_raw(empty_conn, BASE + 3, raw={"command": "pytest -q"})
+    insert_raw(empty_conn, BASE + 4, raw={"command": "just _test"})
+    insert_raw(empty_conn, BASE + 5, name="ruff check src", raw=None)
+    insert_raw(empty_conn, BASE + 6, raw={"command": "   "})
+    rows = queries.breakdown(empty_conn, Filters(), by="tool")["rows"]
+    by_label = {r["label"]: r for r in rows}
+    assert {(r["label"], r["runs"], r["missing"]) for r in rows} == {
+        ("pytest", 3, False),
+        ("just", 1, False),
+        ("ruff", 1, False),
+        ("No command recorded", 1, True),
+    }
+    assert by_label["pytest"]["title"].splitlines() == ["uv run pytest tests", "pytest -q"]
+    for row in rows:
+        events = activity(empty_conn, Filters(), group=("tool", row["key"]))["events"]
+        assert len(events) == row["runs"]
+
+
+def test_breakdown_tool_titles_cap_commands(empty_conn: sqlite3.Connection) -> None:
+    """A tool row with many commands lists the busiest few and counts the rest."""
+    for i in range(7):
+        insert_raw(empty_conn, BASE + i, raw={"command": f"pytest tests/t{i}"})
+    (row,) = queries.breakdown(empty_conn, Filters(), by="tool")["rows"]
+    assert row["title"].splitlines()[-1] == "and 2 more"
+
+
+def test_breakdown_tool_uses_config_mappings(
+    stats_dirs: tuple[Path, Path], empty_conn: sqlite3.Connection
+) -> None:
+    """A `[tools]` entry names the tool behind a wrapper command."""
+    write_config(stats_dirs[0], '[tools]\n"just _test" = "swift test"\n')
+    insert_raw(empty_conn, BASE + 1, raw={"command": "just _test"})
+    assert _labels(empty_conn, "tool") == ["swift test"]
 
 
 @pytest.mark.parametrize(

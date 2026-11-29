@@ -19,6 +19,7 @@ export const DIMENSIONS = [
   { value: "source", label: "Source" },
   { value: "branch", label: "Branch" },
   { value: "machine", label: "Machine" },
+  { value: "tool", label: "Tool" },
 ] as const satisfies readonly DimensionInfo[];
 
 /** What the overview's Breakdown panel groups runs by. */

@@ -293,12 +293,12 @@ def test_no_cors(server: DashboardServer) -> None:
         "summary?from=2023-13-40",
         "gate",
         "breakdown",
-        "breakdown?by=tool",
+        "breakdown?by=nope",
         "spent?status=bad",
         "activity?group=branch",
         "activity?key=%5B%5D",
         "activity?group=branch&key=main",
-        "activity?group=tool&key=%5Bnull%5D",
+        "activity?group=nope&key=%5Bnull%5D",
     ],
 )
 def test_bad_query_400(server: DashboardServer, query: str) -> None:
@@ -652,6 +652,26 @@ def test_breakdown_row_drills_into_activity(server: DashboardServer, archive: Ar
     assert set(by_label) == {"Agent: claude-code", "CI", "No source recorded"}
     key = quote(by_label["Agent: claude-code"]["key"])
     _, page = get(server, f"/api/v1/activity?group=source&key={key}")
+    assert [e["ts"] for e in page["events"]] == [1000.0]
+
+
+def test_breakdown_by_tool_drills_into_activity(server: DashboardServer, archive: Archive) -> None:
+    """Tool rows come back from the API, and a row's key lists that tool's runs."""
+    archive.connection.executemany(
+        "INSERT INTO events (line_hash, ts, repo, name, paths, outcome, raw)"
+        " VALUES (?, ?, '/r/a/.git', 'lint', '[]', 'pass', ?)",
+        [
+            ("h1", 1000.0, json.dumps({"command": "uv run pytest"})),
+            ("h2", 1001.0, json.dumps({"command": "ruff check"})),
+        ],
+    )
+    archive.connection.commit()
+    status, body = get(server, "/api/v1/breakdown?by=tool")
+    assert status == 200
+    by_label = {row["label"]: row for row in body["rows"]}
+    assert set(by_label) == {"pytest", "ruff"}
+    key = quote(by_label["pytest"]["key"])
+    _, page = get(server, f"/api/v1/activity?group=tool&key={key}")
     assert [e["ts"] for e in page["events"]] == [1000.0]
 
 

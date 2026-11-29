@@ -122,7 +122,20 @@ def _load() -> _Loaded | None:
     return _loaded
 
 
-def _warn_once(message: str) -> None:
+def top_level_value(key: str) -> object | None:
+    """Return a top-level value from the config file, for settings that ignore `[projects]`.
+
+    Args:
+        key: The key name, such as `tools`.
+
+    Returns:
+        The value, or None when the file or key is missing or the file is invalid.
+    """
+    loaded = _load()
+    return None if loaded is None else loaded.data.get(key)
+
+
+def warn_once(message: str) -> None:
     """Print a warning once for each version of the config file."""
     if message not in _warned:
         _warned.add(message)
@@ -216,12 +229,12 @@ def _pattern_forms(pattern: str) -> tuple[str, ...] | None:
     """Return what a pattern matches against, or warn and return None when it never can."""
     where = table_location(pattern)
     if "\0" in pattern:
-        _warn_once(f"warning: ignoring {where}; the pattern holds a NUL character")
+        warn_once(f"warning: ignoring {where}; the pattern holds a NUL character")
         return None
     if pattern.startswith(("/", "~")):
         expanded = str(expand_user(pattern))
         if expanded.startswith("~"):
-            _warn_once(f"warning: ignoring {where}; no home directory found for it")
+            warn_once(f"warning: ignoring {where}; no home directory found for it")
             return None
         return _path_forms(expanded)
     remote = pattern
@@ -236,7 +249,7 @@ def _pattern_forms(pattern: str) -> tuple[str, ...] | None:
         remote = normalize_remote(pattern) or ""
     remote = remote.removesuffix(".git")
     if not remote:
-        _warn_once(f"warning: ignoring {where}; use a remote such as github.com/owner/repo")
+        warn_once(f"warning: ignoring {where}; use a remote such as github.com/owner/repo")
         return None
     return (remote.casefold(),)
 
@@ -247,7 +260,7 @@ def _valid_tables(data: dict[str, object]) -> list[_Table]:
     if projects is None:
         return []
     if not isinstance(projects, dict):
-        _warn_once(
+        warn_once(
             "warning: ignoring projects in the config file; "
             f"each entry must be a table such as {_TABLE_EXAMPLE}"
         )
@@ -255,7 +268,7 @@ def _valid_tables(data: dict[str, object]) -> list[_Table]:
     tables = []
     for pattern, values in projects.items():
         if not isinstance(values, dict):
-            _warn_once(
+            warn_once(
                 f'warning: ignoring projects."{pattern}" in the config file; '
                 f"it must be a table such as {_TABLE_EXAMPLE}"
             )
@@ -295,7 +308,7 @@ def _matching_tables(loaded: _Loaded) -> list[_Table]:
     )
     for table in matching:
         for unknown in sorted(set(table.values) - KNOWN_KEYS):
-            _warn_once(
+            warn_once(
                 f"warning: ignoring unknown key {unknown!r} in {table_location(table.pattern)}"
             )
     _matches = (key, matching)
@@ -378,7 +391,7 @@ def valid_config_entry(
     for entry in config_entries(key):
         if (parsed := parse(entry.value)) is not None:
             return parsed, entry
-        _warn_once(
+        warn_once(
             f"warning: ignoring invalid {key} {entry.value!r} in {table_location(entry.table)}; {hint}"
         )
     return None
