@@ -66,7 +66,7 @@ describe("parseHash", () => {
       page: "activity",
       group: { by: "machine", key: "x", label: "Machine" },
     });
-    expect(parseHash("#/activity?group=tool&key=x")).toEqual({ page: "activity" });
+    expect(parseHash("#/activity?group=nope&key=x")).toEqual({ page: "activity" });
     expect(parseHash("#/activity?group=branch")).toEqual({ page: "activity" });
   });
 

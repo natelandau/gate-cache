@@ -83,10 +83,10 @@ describe("breakdownBars", () => {
 
 describe("DIMENSIONS", () => {
   it("lists the dimensions the API accepts, Repo first, and recognizes only those", () => {
-    expect(DIMENSIONS.map((d) => d.value)).toEqual(["repo", "gate", "source", "branch", "machine"]);
+    expect(DIMENSIONS.map((d) => d.value)).toEqual(["repo", "gate", "source", "branch", "machine", "tool"]);
     expect(dimension("machine").label).toBe("Machine");
     expect(isDimension("branch")).toBe(true);
-    expect(isDimension("tool")).toBe(false);
+    expect(isDimension("nope")).toBe(false);
     expect(isDimension(null)).toBe(false);
   });
 });

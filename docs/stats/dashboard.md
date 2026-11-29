@@ -26,7 +26,9 @@ The overview answers "how are my checks doing?":
 - **Activity and daily charts:** when gates run, and how many fail. Click a day to scope the page to it, or drag across days to pick a range.
 - **Recent failures** and **Gates getting slower.**
 - **Top gates:** the gates that ran the longest, saved the most, ran the most, or failed the most.
-- **Breakdown:** runs grouped by repository, gate, source, branch, or computer. The source is what started a run: a git hook, CI, a terminal, or a coding agent.
+- **Breakdown:** runs grouped by repository, gate, source, branch, computer, or tool. The source is what started a run: a git hook, CI, a terminal, or a coding agent. The tool is the program that the command of a gate starts, such as `pytest` or `eslint`.
+
+A command that starts a task runner or a script, such as `just test` or `npm run check`, shows under the name of that runner. Put the mouse on a tool row to see its commands. To show the real tool, add the command to the `[tools]` table in the [configuration file](../reference/configuration.md#tools-in-the-dashboard).
 
 Click a count to see the runs behind it on the Activity page.
 
