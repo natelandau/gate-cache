@@ -22,7 +22,7 @@ from gate_cache.stats.config import DATA_DIR_ENV, STATS_ENV
 from gate_cache.stats.recorder import MAX_LINE_BYTES, Event, inbox_path, record_event
 from tests.conftest import Counter, git, hide_common_dir
 
-SECRET = "tok3nS3cretValue"  # noqa: S105
+SECRET = "tok3nS3cretValue"  # noqa: S105  # betterleaks:allow
 
 
 def read_events(state: Path) -> list[dict[str, object]]:
