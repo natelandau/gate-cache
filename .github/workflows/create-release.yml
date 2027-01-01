@@ -69,7 +69,7 @@ jobs:
                   echo "PROJECT_VERSION=$PROJECT_VERSION" >> "$GITHUB_ENV"
 
             - name: Setup Node
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .node-version
                   cache: npm
@@ -99,7 +99,7 @@ jobs:
                   if-no-files-found: error
 
             - name: Create Release
-              uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+              uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
               with:
                   body_path: release-notes.md
                   files: dist/*
@@ -151,7 +151,7 @@ jobs:
                   path: dist/
 
             - name: Setup uv
-              uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+              uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
               with:
                   version-file: uv.lock
 
@@ -175,7 +175,7 @@ jobs:
               run: uv run duty docs_check
 
             - name: Upload the site
-              uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+              uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
               with:
                   path: _site
 
